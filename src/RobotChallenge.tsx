@@ -27,6 +27,7 @@ export default function RobotChallenge() {
   });
   const [message, setMessage] = useState("Sastavi naredbe, pa pokreni robota.");
   const [success, setSuccess] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
 
   function addCommand(command: Command) {
     setCommands((current) => [...current, command]);
@@ -50,90 +51,115 @@ export default function RobotChallenge() {
     setSuccess(false);
   }
 
-  function runProgram() {
+  
+  async function runProgram() {
+    if (isRunning || commands.length === 0) return;
+
+    setIsRunning(true);
+    setSuccess(false);
+    setMessage("Robot započinje izvršavanje programa...");
+
     let current: Position = {
       ...START,
       direction: 0,
       hasDumbbell: false,
     };
 
-    for (const command of commands) {
-      if (command === "LIJEVO") {
-        current.direction = (current.direction + 3) % 4;
-      }
+    let pickedUp = false;
 
-      if (command === "DESNO") {
-        current.direction = (current.direction + 1) % 4;
-      }
+    const wait = (ms: number) =>
+      new Promise((resolve) => setTimeout(resolve, ms));
 
-      if (command === "NAPRIJED") {
-        const moves = [
-          { row: -1, col: 0 },
-          { row: 0, col: 1 },
-          { row: 1, col: 0 },
-          { row: 0, col: -1 },
-        ];
+    try {
+      setRobot({ ...current });
+      await wait(500);
 
-        const move = moves[current.direction];
-        const nextRow = current.row + move.row;
-        const nextCol = current.col + move.col;
-
-        if (nextRow < 0 || nextRow >= SIZE || nextCol < 0 || nextCol >= SIZE) {
-          setRobot(current);
-          setMessage("Greška! Robot pokušava izaći iz mape.");
-          setSuccess(false);
-          return;
+      for (const command of commands) {
+        if (command === "LIJEVO") {
+          current.direction = (current.direction + 3) % 4;
         }
 
-        current.row = nextRow;
-        current.col = nextCol;
-      }
-
-      if (command === "UZMI") {
-        if (
-          current.row !== TARGET.row ||
-          current.col !== TARGET.col ||
-          current.hasDumbbell
-        ) {
-          setRobot(current);
-          setMessage("Robot nije na pravom mjestu za uzimanje bučice.");
-          setSuccess(false);
-          return;
+        if (command === "DESNO") {
+          current.direction = (current.direction + 1) % 4;
         }
 
-        current.hasDumbbell = true;
-      }
+        if (command === "NAPRIJED") {
+          const moves = [
+            { row: -1, col: 0 },
+            { row: 0, col: 1 },
+            { row: 1, col: 0 },
+            { row: 0, col: -1 },
+          ];
 
-      if (command === "VRATI") {
-        if (
-          current.row !== START.row ||
-          current.col !== START.col ||
-          !current.hasDumbbell
-        ) {
-          setRobot(current);
-          setMessage("Robot mora donijeti bučicu na početnu poziciju.");
-          setSuccess(false);
-          return;
+          const move = moves[current.direction];
+          const nextRow = current.row + move.row;
+          const nextCol = current.col + move.col;
+
+          if (
+            nextRow < 0 ||
+            nextRow >= SIZE ||
+            nextCol < 0 ||
+            nextCol >= SIZE
+          ) {
+            setMessage("Greška! Robot pokušava izaći iz mape.");
+            setSuccess(false);
+            return;
+          }
+
+          current.row = nextRow;
+          current.col = nextCol;
         }
 
-        current.hasDumbbell = false;
+        if (command === "UZMI") {
+          if (
+            current.row !== TARGET.row ||
+            current.col !== TARGET.col ||
+            current.hasDumbbell
+          ) {
+            setMessage("Robot nije na pravom mjestu za uzimanje bučice.");
+            setSuccess(false);
+            return;
+          }
+
+          current.hasDumbbell = true;
+          pickedUp = true;
+        }
+
+        if (command === "VRATI") {
+          if (
+            current.row !== START.row ||
+            current.col !== START.col ||
+            !current.hasDumbbell
+          ) {
+            setMessage("Robot mora donijeti bučicu na početnu poziciju.");
+            setSuccess(false);
+            return;
+          }
+
+          current.hasDumbbell = false;
+        }
+
+        setRobot({ ...current });
+        setMessage(`Robot izvršava naredbu: ${command}`);
+        await wait(500);
       }
-    }
 
-    setRobot(current);
-
-    if (
-      current.row === START.row &&
-      current.col === START.col &&
-      !current.hasDumbbell
-    ) {
-      setMessage("Odlično! Robot je uspješno vratio bučicu! 🎉");
-      setSuccess(true);
-    } else {
-      setMessage(
-        "Program je završen, ali zadatak nije riješen. Provjeri redoslijed naredbi.",
-      );
-      setSuccess(false);
+      if (
+        current.row === START.row &&
+        current.col === START.col &&
+        !current.hasDumbbell &&
+        pickedUp
+      ) {
+        setMessage("Odlično! Robot je uspješno vratio bučicu! 🎉");
+        setSuccess(true);
+      } else {
+        setMessage(
+          "Program je završen, ali zadatak nije riješen. Provjeri redoslijed naredbi.",
+        );
+        setSuccess(false);
+      }
+    } finally {
+      setIsRunning(false);
     }
   }
 
@@ -213,6 +239,7 @@ export default function RobotChallenge() {
         {COMMANDS.map((command) => (
           <button
             key={command}
+            disabled={isRunning}
             onClick={() => addCommand(command)}
             style={{
               background: "#164e63",
@@ -256,9 +283,15 @@ export default function RobotChallenge() {
           marginTop: 15,
         }}
       >
-        <button onClick={runProgram}>▶ Pokreni program</button>
-        <button onClick={removeLast}>Obriši zadnju</button>
-        <button onClick={reset}>↻ Počni ponovo</button>
+        <button onClick={runProgram} disabled={isRunning}>
+  {isRunning ? "⏳ Robot radi..." : "▶ Pokreni program"}
+</button>
+        <button onClick={removeLast} disabled={isRunning}>
+  Obriši zadnju
+</button>
+        <button onClick={reset} disabled={isRunning}>
+  ↻ Počni ponovo
+</button>
       </div>
 
       <p
